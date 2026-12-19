@@ -6,8 +6,8 @@ const archivo = Archivo({ subsets: ["latin", "latin-ext"], axes: ["wdth"], varia
 const deva = Noto_Sans_Devanagari({ subsets: ["devanagari"], weight: ["400", "600", "700", "800"], variable: "--font-deva", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Press This · Every machine. Explained.",
-  description: "Scan a machine. Ask in your language. See exactly what to press.",
+  title: "Press This · Point. Ask. Press.",
+  description: "An AI-powered visual assistant for the physical world.",
   icons: { icon: "/icon.svg" },
 };
 
