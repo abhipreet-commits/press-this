@@ -29,11 +29,12 @@ function Rich({ text }: { text: string }) {
 export default function GuestApp({ machine, aiLive, alternatives: initialAlts = [] }: { machine: PublicMachine; aiLive: boolean; alternatives?: Array<{ id: string; name: string; location?: string }> }) {
   const [service, setService] = useState<ServiceStatus>(machine.status ?? "in_service");
   const [alts, setAlts] = useState(initialAlts);
+  const [statusNote, setStatusNote] = useState(machine.statusNote);
   useEffect(() => {
     const es = new EventSource(`/api/stream?machine=${machine.id}`);
     es.onmessage = (e) => {
       const ev = JSON.parse(e.data) as LiveEvent;
-      if (ev.type === "status") { setService(ev.status); setAlts(ev.alternatives); }
+      if (ev.type === "status") { setService(ev.status); setAlts(ev.alternatives); setStatusNote(ev.note); }
     };
     return () => es.close();
   }, [machine.id]);
@@ -288,7 +289,7 @@ export default function GuestApp({ machine, aiLive, alternatives: initialAlts = 
           {service === "out_of_service" && (
             <div className="notice notice-warn" role="alert" style={{ marginTop: 14 }}>
               <h2><I.Alert /> This machine is temporarily unavailable.</h2>
-              {machine.statusNote && <p>Owner&apos;s note: {machine.statusNote}</p>}
+              {statusNote && <p>Owner&apos;s note: {statusNote}</p>}
               {alts.length > 0 ? (
                 <>
                   <p>Try {alts[0].name}{alts[0].location ? ` in the ${alts[0].location.toLowerCase()}` : ""}.</p>

@@ -94,9 +94,10 @@ self.onmessage = async (e) => {
       const g = grayOf(d);
       const quality = PTCV.quality(cv, g);
       const buttons = PTCV.detectButtons(cv, g);
+      const crops = PTCV.labelCrops(cv, g, buttons);
       const markers = PTCV.detectMarkers(cv, g).map((m) => ({ id: m.id, corners: m.corners.map((v, i) => v / (i % 2 ? d.h : d.w)) }));
       g.delete();
-      return postMessage({ type: "analysis", quality, buttons, markers, ms: Math.round(performance.now() - t0) });
+      return postMessage({ type: "analysis", quality, buttons, crops, markers, ms: Math.round(performance.now() - t0) });
     }
 
     if (!ref) return postMessage({ type: d.type === "still" ? "stillPose" : "pose", seq: d.seq, ok: false, reason: "no_reference" });

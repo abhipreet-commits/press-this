@@ -6,6 +6,7 @@ import { toResponse } from "@/lib/respond";
 import { isUnsafeRequest } from "@/lib/safety";
 import { clientIp, inspectImage, rateLimit } from "@/lib/server-utils";
 import { getImage, getMachine } from "@/lib/store";
+import { applyConfig, ConfigZ } from "@/lib/sanitize";
 import { LANGS, type Lang, type PlanResponse } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -25,7 +26,16 @@ export async function POST(req: Request) {
   if (!text || text.length > 500) {
     return NextResponse.json({ kind: "error", message: "Please type a request (up to 500 characters)." } satisfies PlanResponse, { status: 400 });
   }
-  const m = typeof body.machineId === "string" ? await getMachine(body.machineId) : null;
+  // Instant mode: an unverified, never-stored machine built from on-device detection.
+  const transient = (body as { transient?: unknown }).transient;
+  let m = typeof body.machineId === "string" ? await getMachine(body.machineId) : null;
+  if (!m && transient) {
+    const parsed = ConfigZ.safeParse({ ...(transient as object), restrictions: [], recipes: [], notes: "" });
+    if (!parsed.success) return NextResponse.json({ kind: "error", message: "Detected controls were invalid." } satisfies PlanResponse, { status: 400 });
+    const now = new Date().toISOString();
+    m = applyConfig({ id: "instant", name: "", type: "", image: { src: "", width: 1, height: 1 }, controls: [], restrictions: [], notes: "", recipes: [], version: 0, status: "in_service", quick: true, createdAt: now, updatedAt: now }, parsed.data);
+    m.controls = m.controls.map((c) => ({ ...c, status: "ai" }));
+  }
   if (!m) return NextResponse.json({ kind: "error", message: "This machine could not be found." } satisfies PlanResponse, { status: 404 });
 
   const lang = forced ?? guessLang(text);
@@ -37,7 +47,7 @@ export async function POST(req: Request) {
   }
 
   const key = `${m.id}:${m.version}:${forced ?? "auto"}:${normPhrase(text)}`;
-  const hit = cache.get(key);
+  const hit = m.id === "instant" ? undefined : cache.get(key);
   if (hit) return NextResponse.json(hit.kind === "guide" ? { ...hit, cached: true } : hit);
 
   const offlineAvailable = Boolean(m.demo && findOffline(text));
@@ -59,7 +69,7 @@ export async function POST(req: Request) {
     const res: PlanResponse =
       "refused" in it ? { kind: "unsafe", message: ui("unsafe", lang), language: lang, source: "ai" } : toResponse(m, it, "ai", text, forced);
     if (cache.size > 500) cache.clear();
-    cache.set(key, res);
+    if (m.id !== "instant") cache.set(key, res);
     return NextResponse.json(res);
   } catch (e) {
     const unavailable = e instanceof AIUnavailable;

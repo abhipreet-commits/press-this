@@ -6,7 +6,6 @@ import geo from "@/lib/fixture-geometry.json";
 import { loadCV, loadGray, PTCV, type CV } from "./helpers/cv";
 
 let cv: CV;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let ref: any, refFeat: any;
 const REF_W = geo.width, REF_H = geo.height;
 

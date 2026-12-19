@@ -36,7 +36,7 @@
     bright.delete();
     const hints = [];
     if (brightness < 70) hints.push("dark");
-    if (glare > 0.06) hints.push("glare");
+    if (glare > 0.25) hints.push("glare");
     if (sharpness < 60) hints.push("blur");
     if (contrast < 18) hints.push("flat");
     return { sharpness: Math.round(sharpness), brightness: Math.round(brightness), contrast: Math.round(contrast), glare: +glare.toFixed(3), hints: hints };
@@ -325,17 +325,30 @@
       const r = cv.boundingRect(c);
       const area = r.width * r.height;
       if (area < A * 0.0012 || area > A * 0.12) { c.delete(); continue; }
-      const aspect = r.width / r.height;
-      if (aspect < 0.33 || aspect > 3.2) { c.delete(); continue; }
+      // Rotation-aware shape: measure against the minimum-area (rotated) rectangle.
+      const rr = cv.minAreaRect(c);
+      let rw = rr.size.width, rh = rr.size.height, angle = rr.angle;
+      if (rw < rh) { const t = rw; rw = rh; rh = t; angle += 90; }
+      while (angle > 45) angle -= 90;
+      while (angle < -45) angle += 90;
+      const aspect = rw / Math.max(1, rh);
+      if (aspect > 3.4) { c.delete(); continue; }
       const hull = new cv.Mat();
       cv.convexHull(c, hull, false, true);
       const hullArea = cv.contourArea(hull);
-      const solidity = hullArea / area; // hull area vs bounding rect: ~0.78 circle, ~1 rect
+      const solidity = hullArea / Math.max(1, rw * rh); // ~0.785 circle, ~1 rectangle
       const perim = cv.arcLength(c, true);
       const closedness = cv.contourArea(c) / Math.max(1, hullArea);
       hull.delete(); c.delete();
       if (solidity < 0.55 || closedness < 0.6 || perim < 20) continue;
-      boxes.push({ x: r.x / W, y: r.y / H, w: r.width / W, h: r.height / H, a: area / A, round: Math.abs(solidity - 0.785) < 0.1 && Math.abs(aspect - 1) < 0.2 });
+      // Reject solid blobs (print texture, shadows): a control has an outline/label inside.
+      const roi = gray.roi(r);
+      const mm = new cv.Mat(), ss = new cv.Mat();
+      cv.meanStdDev(roi, mm, ss);
+      const mean = mm.data64F[0], sd = ss.data64F[0];
+      roi.delete(); mm.delete(); ss.delete();
+      if (sd < 22 && (mean < 90 || area < A * 0.006)) continue;
+      boxes.push({ x: r.x / W, y: r.y / H, w: r.width / W, h: r.height / H, a: area / A, round: Math.abs(solidity - 0.785) < 0.1 && Math.abs(aspect - 1) < 0.2, angle: +angle.toFixed(1), rw: rw / W, rh: rh / H, cx: rr.center.x / W, cy: rr.center.y / H });
     }
     blur.delete(); edges.delete(); k.delete(); contours.delete(); hier.delete();
     // Non-maximum suppression: drop near-duplicates (same button, inner/outer edge).
@@ -350,6 +363,45 @@
       if (!dup) keep.push(b);
     }
     return keep.slice(0, 60);
+  }
+
+  /**
+   * Label crops for OCR: the inside of each detected control (border trimmed),
+   * upscaled to 64px tall and binarised (Otsu) as dark text on white.
+   */
+  function labelCrops(cv, gray, boxes) {
+    const out = [];
+    for (const b of boxes) {
+      const ix = 0.12, iy = 0.2;
+      let src = gray, rot = null;
+      let cx = (b.x + b.w / 2) * gray.cols, cy = (b.y + b.h / 2) * gray.rows;
+      let bw = b.w * gray.cols, bh = b.h * gray.rows;
+      if (b.angle && Math.abs(b.angle) > 3 && b.rw) {
+        // De-rotate around the control centre so its label is horizontal.
+        cx = b.cx * gray.cols; cy = b.cy * gray.rows;
+        const M = cv.getRotationMatrix2D(new cv.Point(cx, cy), b.angle, 1);
+        rot = new cv.Mat();
+        cv.warpAffine(gray, rot, M, new cv.Size(gray.cols, gray.rows), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
+        M.delete();
+        src = rot;
+        bw = b.rw * gray.cols; bh = b.rh * gray.rows;
+      }
+      const x = Math.max(0, Math.round(cx - bw / 2 + bw * ix)), y = Math.max(0, Math.round(cy - bh / 2 + bh * iy));
+      const w = Math.min(src.cols - x, Math.round(bw * (1 - 2 * ix))), h = Math.min(src.rows - y, Math.round(bh * (1 - 2 * iy)));
+      if (w < 8 || h < 6) { if (rot) rot.delete(); out.push(null); continue; }
+      const crop = src.roi(new cv.Rect(x, y, w, h));
+      const big = new cv.Mat();
+      const k = 64 / h;
+      cv.resize(crop, big, new cv.Size(Math.max(8, Math.round(w * k)), 64), 0, 0, cv.INTER_CUBIC);
+      cv.threshold(big, big, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+      if (cv.mean(big)[0] < 128) cv.bitwise_not(big, big);
+      const pad = new cv.Mat();
+      cv.copyMakeBorder(big, pad, 16, 16, 16, 16, cv.BORDER_CONSTANT, new cv.Scalar(255));
+      out.push({ w: pad.cols, h: pad.rows, data: new Uint8Array(pad.data) });
+      crop.delete(); big.delete(); pad.delete();
+      if (rot) rot.delete();
+    }
+    return out;
   }
 
   function iou(a, b) {
@@ -369,7 +421,7 @@
   const api = {
     grayFromRGBA: grayFromRGBA, quality: quality, features: features, freeFeatures: freeFeatures,
     matchFeatures: matchFeatures, validate: validate, register: register, apply: apply, projectBox: projectBox,
-    detectMarkers: detectMarkers, homography4: homography4, homographyFromPoints: homographyFromPoints, mul: mul, inv3: inv3, normalise: normalise, detectButtons: detectButtons, iou: iou, containment: containment,
+    detectMarkers: detectMarkers, homography4: homography4, homographyFromPoints: homographyFromPoints, mul: mul, inv3: inv3, normalise: normalise, detectButtons: detectButtons, labelCrops: labelCrops, iou: iou, containment: containment,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PTCV = api;

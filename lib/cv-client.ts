@@ -4,7 +4,7 @@ type Msg = { type: string; [k: string]: unknown };
 
 export interface Pose { ok: boolean; Hn: number[] | null; method?: "features" | "marker" | "flow"; inliers?: number; reason?: string; ms?: number; quality?: Quality }
 export interface Quality { sharpness: number; brightness: number; contrast: number; glare: number; hints: string[] }
-export interface Analysis { quality: Quality; buttons: Array<{ x: number; y: number; w: number; h: number; round: boolean }>; markers: Array<{ id: number; corners: number[] }>; ms: number }
+export interface Analysis { quality: Quality; buttons: Array<{ x: number; y: number; w: number; h: number; round: boolean }>; crops: Array<{ w: number; h: number; data: Uint8Array } | null>; markers: Array<{ id: number; corners: number[] }>; ms: number }
 
 export class CVClient {
   private w: Worker;

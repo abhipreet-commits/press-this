@@ -8,6 +8,7 @@ import { CVClient, loadImageData, QUALITY_HINT, toImageData, type Quality } from
 import { applyH, fitMapper, homography4, quadOfBox, type H3, type Pt } from "@/lib/geometry";
 import { guessLang, SPEECH_TAG, stripMarks, ui } from "@/lib/i18n";
 import { matchLocal } from "@/lib/intent";
+import { pointToControl } from "@/lib/detect-local";
 import { fromPlan, fromRecipe, toResponse } from "@/lib/respond";
 import { isUnsafeRequest } from "@/lib/safety";
 import type { Guide, Lang, LiveEvent, PlanResponse, PublicMachine, ServiceStatus } from "@/lib/types";
@@ -19,7 +20,7 @@ type Sheet = { s: "ask" } | { s: "busy"; text: string } | { s: "guide" } | { s: 
 
 const LOST_MS = 600;
 
-export default function Scanner({ machine, aiLive, alternatives: initialAlts }: { machine: PublicMachine; aiLive: boolean; alternatives: Array<{ id: string; name: string; location?: string }> }) {
+export default function Scanner({ machine, aiLive, alternatives: initialAlts, transient = false, exitHref }: { machine: PublicMachine; aiLive: boolean; alternatives: Array<{ id: string; name: string; location?: string }>; transient?: boolean; exitHref?: string }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const cvRef = useRef<CVClient | null>(null);
@@ -28,6 +29,7 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
   const lastOk = useRef(0);
   const smoothH = useRef<H3 | null>(null);
   const fpsCount = useRef(0);
+  const refReady = useRef<Promise<unknown> | null>(null);
 
   const [phase, setPhase] = useState<Phase>("starting");
   const [track, setTrack] = useState<Track>("scanning");
@@ -52,18 +54,21 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
   const [lang, setLang] = useState<Lang>("en");
   const [status, setStatus] = useState<ServiceStatus>(machine.status ?? "in_service");
   const [alts, setAlts] = useState(initialAlts);
+  const [statusNote, setStatusNote] = useState(machine.statusNote);
 
   // ---- CV worker + reference ---------------------------------------------------
   useEffect(() => {
     const cv = new CVClient();
     cvRef.current = cv;
     cv.onError = (m) => setErr(`Vision error: ${m}`);
-    (async () => {
+    const p = (async () => {
       const t = await cv.init();
       const img = await loadImageData(machine.image.src, 800);
       const r = await cv.reference(img, machine.marker);
       setCvMs({ init: t.ms, ref: r.ms, features: r.features });
-    })().catch((e) => setErr(`Couldn't load the vision engine: ${e instanceof Error ? e.message : e}`));
+    })();
+    refReady.current = p;
+    p.catch((e) => setErr(`Couldn't load the vision engine: ${e instanceof Error ? e.message : e}`));
     return () => cv.terminate();
   }, [machine.image.src, machine.marker]);
 
@@ -83,12 +88,16 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
     streamRef.current = null;
   }, []);
 
+  // Instant mode without a camera: the captured photo is both reference and still.
+  const fallbackRef = useRef<() => void>(() => {});
+
   const startCamera = useCallback(async (deviceId?: string) => {
     stopCamera();
     setErr("");
     if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
       setPhase("nocamera");
       setErr("Live camera needs HTTPS (or localhost) in this browser. You can still take a photo.");
+      if (transient) fallbackRef.current();
       return;
     }
     try {
@@ -111,9 +120,10 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
       runRef.current = true;
     } catch (e) {
       setPhase("nocamera");
+      if (transient) fallbackRef.current();
       setErr(e instanceof DOMException && e.name === "NotAllowedError" ? "Camera permission was declined. You can allow it in the browser settings, or take a photo instead." : "Couldn't open the camera. You can take a photo instead.");
     }
-  }, [stopCamera]);
+  }, [stopCamera, transient]);
 
   useEffect(() => {
     // Start after mount (camera APIs are browser-only); setState happens in the async callback.
@@ -177,16 +187,18 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
 
   // ---- Service status (live) ---------------------------------------------------
   useEffect(() => {
+    if (transient) return;
     const es = new EventSource(`/api/stream?machine=${machine.id}`);
     es.onmessage = (e) => {
       const ev = JSON.parse(e.data) as LiveEvent;
       if (ev.type === "status") {
         setStatus(ev.status);
         setAlts(ev.alternatives);
+        setStatusNote(ev.note);
       }
     };
     return () => es.close();
-  }, [machine.id]);
+  }, [machine.id, transient]);
 
   // ---- Still photo + manual alignment -------------------------------------------
   const analyseStill = useCallback(async (source: CanvasImageSource, w: number, h: number) => {
@@ -199,8 +211,10 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
     c.getContext("2d")!.putImageData(display, 0, 0);
     setStill({ url: c.toDataURL("image/jpeg", 0.85), w: display.width, h: display.height });
     stopCamera();
+    setErr("");
     setPhase("still");
     setStillInfo("Matching the photo to the registered machine…");
+    await refReady.current?.catch(() => undefined);
     const p = await cv.still(toImageData(source, w, h, 960));
     if (p.quality) setQuality(p.quality);
     if (p.ok && p.Hn) {
@@ -214,6 +228,14 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
       setStillInfo("I couldn't match this photo reliably. Tap the 4 corners of the panel to align it by hand.");
     }
   }, [stopCamera]);
+
+  useEffect(() => {
+    fallbackRef.current = () => {
+      const img = new Image();
+      img.src = machine.image.src;
+      img.decode().then(() => analyseStill(img, img.naturalWidth, img.naturalHeight)).catch(() => undefined);
+    };
+  }, [analyseStill, machine.image.src]);
 
   const capture = () => {
     const v = videoRef.current;
@@ -267,6 +289,7 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
     const l = guessLang(t);
     setLang(l);
     if (isUnsafeRequest(t)) return show({ kind: "unsafe", message: ui("unsafe", l), language: l, source: "recipe" }, t);
+    if (transient) return askInstant(t, l);
     const local = matchLocal(machine, t);
     if (local.kind === "report") return setSheet({ s: "report", text: t });
     if (aiLive) {
@@ -281,6 +304,23 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
     }
     if (local.kind === "interp") return show(toResponse(machine, local.it, "recipe", t), t);
     setSheet({ s: "tasks", lang: l });
+  };
+
+  /** Instant mode: AI plan over detected controls if available, else point at the best-matching label. */
+  const askInstant = async (t: string, l: Lang) => {
+    if (aiLive) {
+      setSheet({ s: "busy", text: t });
+      try {
+        const r = await fetch("/api/plan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: t, transient: { name: machine.name, type: machine.type, controls: machine.controls } }) });
+        const res = (await r.json()) as PlanResponse;
+        if (res.kind !== "error") return show(res, t);
+      } catch {
+        /* fall back to on-device matching */
+      }
+    }
+    const c = pointToControl(machine.controls, t);
+    if (!c) return show({ kind: "not_supported", message: "I couldn't match that to a label I can read. Tap a box in the photo, or try the words printed on the buttons.", language: l, source: "recipe" }, t);
+    show({ kind: "guide", guide: { plan: [], source: "recipe", language: l, summary: "", request: t, steps: [{ action: "press", controlId: c.id, label: c.label, box: c.box, unreviewed: true, text: `This looks like **${c.label}**. Check the printed label before pressing.` }] } }, t);
   };
 
   const runRecipe = (id: string) => {
@@ -341,15 +381,8 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
         {still && phase !== "live" && <img className="still" src={still.url} alt="Captured photo of the machine" />}
         <svg className="scan-svg" width={box.w} height={box.h} aria-hidden="true">
           {curQuad && (
-            <>
-              <defs>
-                <mask id="hole">
-                  <rect width="100%" height="100%" fill="white" />
-                  <polygon points={poly(curQuad)} fill="black" />
-                </mask>
-              </defs>
-              <rect width="100%" height="100%" fill="rgba(10,10,12,0.45)" mask="url(#hole)" />
-            </>
+            // Dim everything except the current control (even-odd hole, no SVG mask needed).
+            <path fillRule="evenodd" fill="rgba(10,10,12,0.5)" d={`M0 0H${box.w}V${box.h}H0Z M${curQuad.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join(" L")}Z`} />
           )}
           {allQuads.map(({ c, q }) => (
             <g key={c.id} className="det">
@@ -378,7 +411,7 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
         </svg>
 
         <div className="scan-top">
-          <Link href={`/m/${machine.id}`} className="scan-icon" aria-label="Close camera"><I.Back /></Link>
+          <Link href={exitHref ?? `/m/${machine.id}`} className="scan-icon" aria-label="Close camera"><I.Back /></Link>
           <div className="scan-title">
             <div className="scan-name">{machine.name}</div>
             <div className={`scan-state st-${phase === "live" ? track : phase}`} role="status">
@@ -397,7 +430,7 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
         {phase === "align" && (
           <div className="scan-toast">Tap corner {taps.length + 1} of 4: {["top-left", "top-right", "bottom-right", "bottom-left"][taps.length]} of the panel</div>
         )}
-        {status === "out_of_service" && <OutOfService note={machine.statusNote} alts={alts} />}
+        {status === "out_of_service" && <OutOfService note={statusNote} alts={alts} />}
       </div>
 
       <div className="sheet" aria-live="polite">
@@ -434,7 +467,7 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
         {sheet.s === "guide" && guide && step < guide.steps.length && cur && (
           <>
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="step-count light">{ui("step", lang, { n: step + 1, t: guide.steps.length })} · {guide.source === "ai" ? "AI plan, checked" : "Owner-verified"}</span>
+              <span className="step-count light">{ui("step", lang, { n: step + 1, t: guide.steps.length })} · {transient ? "Unverified" : guide.source === "ai" ? "AI plan, checked" : "Owner-verified"}</span>
               <button className="btn btn-ghost btn-sm dark-ghost" onClick={() => speak(cur.text)}><I.Speaker /> {ui("readAloud", lang)}</button>
             </div>
             <p className="sheet-step"><Rich text={cur.text} /></p>
@@ -490,7 +523,7 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts }: 
             Upload photo
             <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) onPhoto(f); }} />
           </label>
-          {(sheet.s === "guide" || sheet.s === "ask") && <button className="btn btn-sm dark-ghost btn-ghost" onClick={() => setSheet({ s: "report", text: "" })}><I.Flag /> Report</button>}
+          {!transient && (sheet.s === "guide" || sheet.s === "ask") && <button className="btn btn-sm dark-ghost btn-ghost" onClick={() => setSheet({ s: "report", text: "" })}><I.Flag /> Report</button>}
         </div>
         <p className="sheet-meta">
           Vision runs on this phone; camera frames are not uploaded.
