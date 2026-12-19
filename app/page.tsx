@@ -61,7 +61,7 @@ export default function Home() {
           </div>
           <div className="row">
             <a className="btn btn-primary" href="/new"><I.Camera /> Set up a machine</a>
-            <a className="btn" href="/s/demo"><I.Qr /> Demo sticker</a>
+            <Link className="btn" href="/s/demo"><I.Qr /> Demo sticker</Link>
           </div>
         </section>
 

@@ -494,7 +494,7 @@ function Result(props: {
         </div>
       );
     case "unsafe":
-      return <div className="notice notice-warn"><h2><I.Alert /> {res.message}</h2>{srcBadge}</div>;
+      return <div className="notice notice-warn"><h2><I.Alert /> {res.message}</h2></div>;
     case "error":
       return (
         <div className="notice notice-info">
