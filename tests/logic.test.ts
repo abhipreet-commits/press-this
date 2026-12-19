@@ -112,3 +112,19 @@ describe("detection fusion + geometry", () => {
     expect(nx).toBeGreaterThan(0); // cover crops the sides
   });
 });
+
+describe("category playbooks (free, unverified)", async () => {
+  const { availableTasks, matchTask, compileTask } = await import("@/lib/playbooks");
+  const shapes = ["POWER", "MODE", "FAN", "TEMP +", "TEMP -", "TIMER"].map((label, i) => ({ id: label.toLowerCase().replace(/\W+/g, "-") || `c${i}`, label, kind: "button" as const, function: "", status: "ai" as const, box: { x: 0.1 * i, y: 0.1, w: 0.08, h: 0.05 } }));
+  it("offers only tasks whose controls were detected", () => {
+    expect(availableTasks("ac_remote", shapes).map((t) => t.id)).toEqual(["cool", "warmer", "fan", "timer", "off"]);
+    expect(availableTasks("ac_remote", shapes.slice(0, 1)).map((t) => t.id)).toEqual(["off"]);
+  });
+  it("matches Hinglish and writes multi-step guidance on the detected buttons", () => {
+    const m = matchTask("ac_remote", shapes, "AC thanda karna hai")!;
+    expect(m.task.id).toBe("cool");
+    const steps = compileTask(m.task, shapes, "hinglish");
+    expect(steps.map((s) => s.label)).toEqual(["POWER", "MODE", "TEMP -"]);
+    expect(steps[2].text).toContain("**24°C**");
+  });
+});

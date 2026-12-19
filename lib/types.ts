@@ -84,7 +84,7 @@ export interface Recipe {
 }
 
 export type ServiceStatus = "in_service" | "attention" | "out_of_service";
-export type MachineKind = "washer" | "ac_remote" | "other";
+export type MachineKind = "washer" | "ac_remote" | "tv_remote" | "microwave" | "other";
 
 /** ArUco marker calibrated against the reference photo (corners normalised, TL,TR,BR,BL). */
 export interface MarkerCalibration {

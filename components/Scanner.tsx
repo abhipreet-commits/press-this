@@ -9,6 +9,7 @@ import { applyH, fitMapper, homography4, quadOfBox, type H3, type Pt } from "@/l
 import { guessLang, SPEECH_TAG, stripMarks, ui } from "@/lib/i18n";
 import { matchLocal } from "@/lib/intent";
 import { pointToControl } from "@/lib/detect-local";
+import { availableTasks, compileTask, matchTask } from "@/lib/playbooks";
 import { fromPlan, fromRecipe, toResponse } from "@/lib/respond";
 import { isUnsafeRequest } from "@/lib/safety";
 import type { Guide, Lang, LiveEvent, PlanResponse, PublicMachine, ServiceStatus } from "@/lib/types";
@@ -318,6 +319,8 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts, tr
         /* fall back to on-device matching */
       }
     }
+    const pb = matchTask(machine.kind, machine.controls, t);
+    if (pb) return show({ kind: "guide", guide: { plan: [], source: "recipe", language: l, summary: pb.task.title[l], request: t, steps: compileTask(pb.task, machine.controls, l) } }, t);
     const c = pointToControl(machine.controls, t);
     if (!c) return show({ kind: "not_supported", message: "I couldn't match that to a label I can read. Tap a box in the photo, or try the words printed on the buttons.", language: l, source: "recipe" }, t);
     show({ kind: "guide", guide: { plan: [], source: "recipe", language: l, summary: "", request: t, steps: [{ action: "press", controlId: c.id, label: c.label, box: c.box, unreviewed: true, text: `This looks like **${c.label}**. Check the printed label before pressing.` }] } }, t);
@@ -446,7 +449,9 @@ export default function Scanner({ machine, aiLive, alternatives: initialAlts, tr
             </form>
             <div className="chips sheet-chips">
               {machine.recipes.map((r) => <button key={r.id} className="chip chip-dark" onClick={() => runRecipe(r.id)}><I.Shield width={16} height={16} /> {r.title[lang] ?? r.title.en}</button>)}
+              {transient && availableTasks(machine.kind, machine.controls).map((tk) => <button key={tk.id} className="chip chip-dark" onClick={() => show({ kind: "guide", guide: { plan: [], source: "recipe", language: lang, summary: tk.title[lang], request: tk.title[lang], steps: compileTask(tk, machine.controls, lang) } }, tk.title[lang])}>{tk.title[lang]}</button>)}
             </div>
+            {transient && <p className="sheet-hint">Unverified: suggestions come from Press This&apos;s built-in knowledge of this kind of appliance and the labels it read. Check each label before pressing.</p>}
           </>
         )}
 

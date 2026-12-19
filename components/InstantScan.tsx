@@ -29,7 +29,7 @@ export default function InstantScan({ aiLive }: { aiLive: boolean }) {
   const [shot, setShot] = useState<Shot | null>(null);
   const [controls, setControls] = useState<Control[]>([]);
   const [quality, setQuality] = useState<Quality | null>(null);
-  const [identity, setIdentity] = useState<{ label: string; status: IdentityStatus; evidence: string[] } | null>(null);
+  const [identity, setIdentity] = useState<{ kind: string; label: string; status: IdentityStatus; evidence: string[] } | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const [sel, setSel] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -137,7 +137,7 @@ export default function InstantScan({ aiLive }: { aiLive: boolean }) {
   const startGuide = () => {
     if (!shot) return;
     const m: PublicMachine = {
-      id: "instant", name: identity?.status === "category_only" ? identity.label : "Unknown equipment", type: "Instant scan · unverified",
+      id: "instant", kind: identity?.status === "category_only" ? (identity.kind as PublicMachine["kind"]) : undefined, name: identity?.status === "category_only" ? identity.label : "Unknown equipment", type: "Instant scan · unverified",
       image: { src: shot.url, width: shot.w, height: shot.h }, controls, restrictions: [], notes: "", recipes: [], version: 1,
       status: "in_service", quick: true, createdAt: "", updatedAt: "",
     };

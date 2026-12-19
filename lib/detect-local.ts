@@ -56,8 +56,10 @@ export function fuseControls(cands: Candidate[], words: Word[], minConf = 55): C
 const CATEGORY_WORDS: Record<Exclude<MachineKind, "other">, string[]> = {
   ac_remote: ["TEMP", "MODE", "FAN", "SWING", "COOL", "HEAT", "DRY", "TIMER", "SLEEP", "TURBO", "°C"],
   washer: ["SPIN", "RINSE", "COTTON", "WASH", "DELICATE", "WOOL", "SYNTHETIC", "ECO", "PROGRAM", "DELAY"],
+  tv_remote: ["VOL", "CH", "INPUT", "SOURCE", "MUTE", "MENU", "HOME", "OK", "NETFLIX", "EXIT"],
+  microwave: ["DEFROST", "+30", "STOP", "CANCEL", "CLOCK", "REHEAT", "POPCORN", "POWER LEVEL", "KITCHEN TIMER"],
 };
-const CATEGORY_LABEL: Record<string, string> = { ac_remote: "Air-conditioner remote", washer: "Washing machine" };
+const CATEGORY_LABEL: Record<string, string> = { ac_remote: "Air-conditioner remote", washer: "Washing machine", tv_remote: "TV remote", microwave: "Microwave" };
 
 /** Category from visible printed words. Never claims a make or model. */
 export function recogniseCategory(words: Word[]): { kind: MachineKind; label: string; evidence: string[]; status: IdentityStatus } {

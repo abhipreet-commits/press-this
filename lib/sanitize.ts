@@ -30,7 +30,7 @@ export const ConfigZ = z.object({
   restrictions: z.array(RestrictionZ).max(20).default([]),
   notes: z.string().max(2000).default(""),
   recipes: z.array(RecipeZ).max(20).default([]),
-  kind: z.enum(["washer", "ac_remote", "other"]).optional(),
+  kind: z.enum(["washer", "ac_remote", "tv_remote", "microwave", "other"]).optional(),
   property: z.string().trim().max(60).optional(),
   location: z.string().trim().max(80).optional(),
   group: z.string().trim().max(40).optional(),
