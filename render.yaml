@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: press-this
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: OWNER_KEY
+        sync: false # you are asked for this when creating the service
+      - key: ANTHROPIC_API_KEY
+        sync: false # optional; leave empty for local mode
