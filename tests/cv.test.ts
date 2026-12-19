@@ -101,3 +101,14 @@ describe("physical control detection (contours)", () => {
     expect(dim.hints).toContain("dark");
   });
 });
+
+describe("QR sticker tracking marker", () => {
+  it("the precomputed marker drawn on stickers is detected by the tracker", async () => {
+    const grids = (await import("@/lib/aruco-4x4.json")).default as Record<string, string[]>;
+    const S = 20, img = new cv.Mat(8 * S + 80, 8 * S + 80, cv.CV_8UC1, new cv.Scalar(255));
+    grids["11"].forEach((row, y) => [...row].forEach((b, x) => {
+      if (b === "0") cv.rectangle(img, new cv.Point(40 + (x + 1) * S, 40 + (y + 1) * S), new cv.Point(40 + (x + 2) * S - 1, 40 + (y + 2) * S - 1), new cv.Scalar(0), -1);
+    }));
+    expect(PTCV.detectMarkers(cv, img).map((m: { id: number }) => m.id)).toContain(11);
+  });
+});

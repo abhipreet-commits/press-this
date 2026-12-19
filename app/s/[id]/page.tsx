@@ -6,6 +6,18 @@ import { LogoMark } from "@/components/Logo";
 import PrintButton from "@/components/PrintButton";
 import { publicBase } from "@/lib/server-utils";
 import { getMachine } from "@/lib/store";
+import aruco from "@/lib/aruco-4x4.json";
+
+const STICKER_MARKER = 11;
+function Marker({ id }: { id: number }) {
+  const rows = (aruco as Record<string, string[]>)[String(id)];
+  return (
+    <svg viewBox="-1 -1 8 8" width="100%" height="100%" aria-label={`Tracking marker ${id}`} shapeRendering="crispEdges">
+      <rect x="-1" y="-1" width="8" height="8" fill="#fff" />
+      {rows.flatMap((r, y) => [...r].map((b, x) => (b === "0" ? <rect key={`${x}-${y}`} x={x} y={y} width="1.02" height="1.02" fill="#17181a" /> : null)))}
+    </svg>
+  );
+}
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "QR sticker · Press This" };
@@ -29,7 +41,10 @@ export default async function StickerPage({ params }: { params: Promise<{ id: st
         <div className="big">Scan me.<br />Ask me anything.</div>
         <div className="qr" dangerouslySetInnerHTML={{ __html: svg }} />
         <div className="mname">{m.name}</div>
-        <div className="small">Any language · no app needed</div>
+        <div className="row" style={{ gap: "3mm", justifyContent: "center" }}>
+          <div style={{ width: "16mm", height: "16mm" }}><Marker id={m.marker?.id ?? STICKER_MARKER} /></div>
+          <div className="small" style={{ textAlign: "left" }}>Any language · no app needed<br /><span style={{ fontWeight: 500 }}>Square = camera tracking marker</span></div>
+        </div>
         <div className="url">{short}</div>
       </div>
       <div className="no-print narrow" style={{ display: "grid", gap: 12, justifyItems: "center", textAlign: "center" }}>

@@ -13,26 +13,27 @@ export default function Home() {
         <header className="topbar">
           <Brand />
           <nav className="topnav" aria-label="Main">
-            <a href="/new">For owners</a>
-            <a href="/quick">Quick mode</a>
+            <Link href="/fixture">Test panel</Link>
+            <Link href="/owner">Owners</Link>
           </nav>
         </header>
 
         <section className="hero">
           <div>
-            <div className="eyebrow">Every machine comes with a manual. Nobody reads it.</div>
-            <h1 style={{ marginTop: 14 }}>Every machine.<br /><span className="hl">Explained.</span></h1>
-            <p className="hero-sub">Scan a machine. Ask in your language. See exactly what to press.</p>
+            <div className="eyebrow">An AI-powered visual assistant for the physical world</div>
+            <h1 style={{ marginTop: 14 }}>Point.<br />Ask.<br /><span className="hl">Press.</span></h1>
+            <p className="hero-sub">Point your phone at a machine, say what you want in your language, and see exactly which button to press.</p>
             <div className="hero-ctas">
-              <Link className="btn btn-primary" href="/m/demo">Try it live <I.Arrow /></Link>
-              <a className="btn" href="/new">Set up a machine</a>
+              <Link className="btn btn-primary" href="/m/pt01/scan"><I.Camera /> Scan a machine</Link>
+              <Link className="btn" href="/scan">Instant scan</Link>
+              <Link className="btn btn-ghost" href="/owner">Owner centre</Link>
             </div>
           </div>
           <HeroDemo machine={machine} />
         </section>
 
         <section className="steps3" aria-label="How it works">
-          <div className="s"><div className="n">01</div><div><h3>Scan</h3><p>A QR sticker on the machine opens its page. No app, no login.</p></div></div>
+          <div className="s"><div className="n">01</div><div><h3>Point</h3><p>Scan the QR sticker, or just aim the camera. Computer vision finds the panel and tracks it.</p></div></div>
           <div className="s"><div className="n">02</div><div><h3>Ask</h3><p>Type or say what you want, in English, हिन्दी, Hinglish or Español.</p></div></div>
           <div className="s"><div className="n">03</div><div><h3>Press</h3><p>Numbered rings light up the exact controls, one step at a time.</p></div></div>
         </section>

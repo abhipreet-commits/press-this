@@ -2,6 +2,21 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { prepareFile, prepareUrl, type Prepared } from "@/lib/image-client";
+import { CVClient, loadImageData } from "@/lib/cv-client";
+
+/** Finds an ArUco marker in the reference photo: tracking calibration for free. */
+async function calibrateMarker(url: string) {
+  const cv = new CVClient();
+  try {
+    await cv.init();
+    const a = await cv.analyze(await loadImageData(url, 1280));
+    return a.markers[0] ?? null;
+  } catch {
+    return null;
+  } finally {
+    cv.terminate();
+  }
+}
 import type { Control } from "@/lib/types";
 import Editor, { type EditorConfig } from "./Editor";
 import * as I from "./Icons";
@@ -25,7 +40,8 @@ export default function NewMachine({ aiLive }: { aiLive: boolean }) {
     } catch (e) {
       return setStage({ s: "photo", error: e instanceof Error ? e.message : "Couldn't open that photo." });
     }
-    const empty: EditorConfig = { name: "", type: "", controls: [], restrictions: [], notes: "", recipes: [] };
+    const marker = await calibrateMarker(img.dataUrl);
+    const empty: EditorConfig = { name: "", type: "", controls: [], restrictions: [], notes: "", recipes: [], marker };
     if (!aiLive) return setStage({ s: "edit", img, cfg: { ...empty, name: "My machine" }, note: "Live AI is off on this server, so add the controls by hand." });
     setStage({ s: "reading", img, msg: "Reading the control panel…" });
     try {

@@ -7,6 +7,9 @@ import * as I from "./Icons";
 export interface EditorConfig {
   name: string;
   type: string;
+  location?: string;
+  group?: string;
+  marker?: { id: number; corners: number[] } | null;
   controls: Control[];
   restrictions: Restriction[];
   notes: string;
@@ -173,6 +176,19 @@ export default function Editor({
             <label htmlFor="mtype">Type</label>
             <input id="mtype" className="input" value={cfg.type} maxLength={80} onChange={(e) => setCfg({ ...cfg, type: e.target.value })} />
           </div>
+          <div className="row">
+            <div className="field grow">
+              <label htmlFor="mloc">Location</label>
+              <input id="mloc" className="input" value={cfg.location ?? ""} maxLength={80} placeholder="e.g. Laundry room, ground floor" onChange={(e) => setCfg({ ...cfg, location: e.target.value })} />
+            </div>
+            <div className="field grow">
+              <label htmlFor="mgrp">Group (machines that can stand in for each other)</label>
+              <input id="mgrp" className="input" value={cfg.group ?? ""} maxLength={40} placeholder="e.g. laundry-ground" onChange={(e) => setCfg({ ...cfg, group: e.target.value })} />
+            </div>
+          </div>
+          <p className="hint" style={{ margin: 0 }}>
+            Tracking marker: {cfg.marker ? `ArUco ID ${cfg.marker.id} calibrated from the reference photo.` : "none found in the photo (feature tracking only). Put the printed QR sticker next to the controls before taking the photo to add one."}
+          </p>
         </div>
 
         {selected ? (

@@ -75,7 +75,7 @@ export default function EditMachine({ id }: { id: string }) {
       <Editor
         key={m.version}
         image={m.image}
-        initial={{ name: m.name, type: m.type, controls: m.controls, restrictions: m.restrictions, notes: m.notes, recipes: m.recipes }}
+        initial={{ name: m.name, type: m.type, location: m.location, group: m.group, marker: m.marker ?? null, controls: m.controls, restrictions: m.restrictions, notes: m.notes, recipes: m.recipes }}
         saving={saving}
         error={err}
         onSave={save}
