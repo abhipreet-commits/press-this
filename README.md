@@ -12,7 +12,7 @@
 |---|---|---|
 | ![Ring on POWER of a 25°-rotated photo](docs/screenshots/scanner-power.jpg) | ![Controls detected by contours + OCR](docs/screenshots/instant-detection.jpg) | ![Guest report arriving live](docs/screenshots/owner-live-ticket.jpg) |
 
-**Live demo:** not deployed. **Demo video:** not recorded yet. All screenshots are from the running app (see [docs/TESTING.md](docs/TESTING.md) for what was and was not tested on a real phone).
+**Live demo:** https://press-this.onrender.com (free tier: first load after idle can take ~1 minute). **Demo video:** not recorded yet. All screenshots are from the running app (see [docs/TESTING.md](docs/TESTING.md) for what was and was not tested on a real phone).
 
 ## Quick start
 
