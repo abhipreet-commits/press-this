@@ -49,6 +49,12 @@ export interface Control {
   holdSeconds?: number;
   role?: "power" | "start";
   dependsOn?: Dependency;
+  /** Controls that change the same value share a state key (e.g. TEMP + and TEMP -). */
+  stateKey?: string;
+  /** Steps stop at the ends instead of wrapping around (e.g. temperature 16..30). */
+  linear?: boolean;
+  /** The opposite-direction control for a linear value (TEMP + <-> TEMP -). */
+  pair?: string;
   status: ReviewStatus;
 }
 
@@ -70,14 +76,33 @@ export interface PlanStep {
 
 export interface Recipe {
   id: string;
+  /** Words/phrases (any language) that select this task without AI. */
+  keywords?: string[];
   /** Title per language; falls back to `en`. */
   title: Partial<Record<Lang, string>> & { en: string };
   steps: PlanStep[];
 }
 
+export type ServiceStatus = "in_service" | "attention" | "out_of_service";
+export type MachineKind = "washer" | "ac_remote" | "other";
+
+/** ArUco marker calibrated against the reference photo (corners normalised, TL,TR,BR,BL). */
+export interface MarkerCalibration {
+  id: number;
+  corners: number[];
+}
+
 export interface Machine {
   id: string;
   name: string;
+  kind?: MachineKind;
+  property?: string;
+  location?: string;
+  /** Machines in the same group can stand in for each other (e.g. one laundry room). */
+  group?: string;
+  status: ServiceStatus;
+  statusNote?: string;
+  marker?: MarkerCalibration;
   /** e.g. "Front-loading washing machine" */
   type: string;
   image: { src: string; width: number; height: number };
@@ -122,11 +147,18 @@ export interface GuideStep {
   watchBox?: Box;
   /** Control was not explicitly reviewed by the owner. */
   unreviewed?: boolean;
+  /** State key this step changes, and the values the guest can confirm it reads now. */
+  stateKey?: string;
+  stateOptions?: string[];
 }
 
 export type GuideSource = "recipe" | "ai" | "offline";
 
 export interface Guide {
+  /** The validated plan, kept so the guide can be recompiled when the guest confirms a reading. */
+  plan: PlanStep[];
+  /** Readings the guest (or OCR) confirmed, keyed by state key. */
+  known?: Record<string, string>;
   source: GuideSource;
   language: Lang;
   summary: string;
@@ -152,3 +184,36 @@ export interface Interpretation {
   suggestion: string;
   steps: PlanStep[];
 }
+
+// ---- Maintenance ---------------------------------------------------------
+
+export type TicketStatus = "open" | "in_progress" | "resolved";
+export interface Ticket {
+  id: string;
+  machineId: string;
+  createdAt: string;
+  updatedAt: string;
+  status: TicketStatus;
+  /** Guest's own words, stored unchanged. */
+  original: string;
+  summary: string;
+  category: string;
+  severity: "low" | "medium" | "high";
+  needsReview: boolean;
+  suggestOutOfService: boolean;
+  structuredBy: "ai" | "rules";
+}
+
+export interface MachineEvent {
+  id: number;
+  machineId: string;
+  at: string;
+  type: "status" | "ticket" | "ticket_update" | "edit";
+  text: string;
+}
+
+/** Live update pushed to guests and owners over Server-Sent Events. */
+export type LiveEvent =
+  | { type: "status"; machineId: string; status: ServiceStatus; note?: string; alternatives: Array<{ id: string; name: string; location?: string }> }
+  | { type: "ticket"; machineId: string; ticket: Ticket }
+  | { type: "machine"; machineId: string };

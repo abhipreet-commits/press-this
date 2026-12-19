@@ -29,6 +29,9 @@ export async function POST(req: Request) {
   if (!m) return NextResponse.json({ kind: "error", message: "This machine could not be found." } satisfies PlanResponse, { status: 404 });
 
   const lang = forced ?? guessLang(text);
+  if (m.status === "out_of_service") {
+    return NextResponse.json({ kind: "error", message: "This machine is temporarily out of service." } satisfies PlanResponse, { status: 409 });
+  }
   if (isUnsafeRequest(text)) {
     return NextResponse.json({ kind: "unsafe", message: ui("unsafe", lang), language: lang, source: "ai" } satisfies PlanResponse);
   }

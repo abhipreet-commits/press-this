@@ -1,6 +1,7 @@
 // The seeded demo machine: an illustrated front-loader with a full state model,
 // owner-verified tasks, owner restrictions, and saved answers for offline demos.
 import geo from "./demo-geometry.json";
+import fx from "./fixture-geometry.json";
 import type { Control, Interpretation, Machine, Recipe } from "./types";
 
 const PROGRAMS = ["Cotton", "Eco 40-60", "Synthetics", "Delicates", "Wool", "Quick Wash", "Rinse + Spin", "Spin"] as const;
@@ -68,6 +69,7 @@ const controls: Control[] = [
 const recipes: Recipe[] = [
   {
     id: "quick",
+    keywords: ["quick", "fast", "hurry", "jaldi", "jldi", "जल्दी", "rapido", "rápido", "short", "t-shirt", "tshirt"],
     title: { en: "Quick wash", hi: "जल्दी धुलाई", hinglish: "Jaldi wash", es: "Lavado rápido" },
     steps: [
       { action: "press", control_id: "power", target: "" },
@@ -77,6 +79,7 @@ const recipes: Recipe[] = [
   },
   {
     id: "delicates",
+    keywords: ["delicate", "silk", "nazuk", "naazuk", "नाज़ुक", "नाजुक", "delicad", "gentle", "lace"],
     title: { en: "Wash delicate clothes", hi: "नाज़ुक कपड़े धोएँ", hinglish: "Delicate kapde dhona", es: "Ropa delicada" },
     steps: [
       { action: "press", control_id: "power", target: "" },
@@ -86,6 +89,7 @@ const recipes: Recipe[] = [
   },
   {
     id: "40",
+    keywords: ["40", "forty", "चालीस", "chalis", "everyday", "normal wash", "cotton"],
     title: { en: "Wash at 40°C", hi: "40°C पर धोएँ", hinglish: "40°C par wash", es: "Lavar a 40 °C" },
     steps: [
       { action: "press", control_id: "power", target: "" },
@@ -96,6 +100,7 @@ const recipes: Recipe[] = [
   },
   {
     id: "delay3",
+    keywords: ["3 hours", "three hours", "3 ghante", "teen ghante", "3 घंटे", "delay", "later", "3 horas", "baad"],
     title: { en: "Start in 3 hours", hi: "3 घंटे बाद शुरू", hinglish: "3 ghante baad start", es: "Empezar en 3 horas" },
     steps: [
       { action: "press", control_id: "power", target: "" },
@@ -110,11 +115,18 @@ export const DEMO_ID = "demo";
 /** Public, documented token so judges can try the owner editor on the demo. Reset Demo restores it. */
 export const DEMO_EDIT_TOKEN = "demo";
 
-export function demoMachine(): Machine {
-  const now = "2026-01-01T00:00:00.000Z";
+const SEED_TIME = "2026-01-01T00:00:00.000Z";
+
+export function demoMachine(id = DEMO_ID, name = "Washer 01"): Machine {
+  const now = SEED_TIME;
   return {
-    id: DEMO_ID,
-    name: "Laundry Room Washer",
+    id,
+    name,
+    kind: "washer",
+    property: "Demo Hostel",
+    location: "Laundry room, ground floor",
+    group: "laundry-ground",
+    status: "in_service",
     type: "Front-loading washing machine (illustrative demo)",
     image: { src: "/demo/washer.svg", width: geo.width, height: geo.height },
     controls: structuredClone(controls),
@@ -197,3 +209,80 @@ export function findOffline(text: string): Interpretation | undefined {
 }
 
 export const OFFLINE_EXAMPLES = ["Mujhe jaldi kapde dhone hain", "मुझे कपड़े 40 डिग्री पर धोने हैं", "Wash my bedsheets at 90 degrees", "Dry my clothes", "¿Cómo lavo ropa delicada?"];
+
+// ---- Printable test fixture PT-01 (AC-remote style) -------------------------
+
+const byId = Object.fromEntries(fx.controls.map((c) => [c.id, c]));
+const TEMPS_UP = Array.from({ length: 15 }, (_, i) => `${16 + i}°C`);
+const box = (id: string) => byId[id].box;
+
+const acControls: Control[] = [
+  { id: "display", label: "Display", kind: "display", box: box("display"), status: "reviewed", function: "Shows set temperature, mode and fan speed." },
+  { id: "power", label: "POWER", kind: "button", role: "power", box: box("power"), status: "reviewed", function: "Turns the AC on or off." },
+  { id: "mode", label: "MODE", kind: "button", box: box("mode"), status: "reviewed", function: "Cycles the mode: Auto, Cool, Dry, Fan, Heat.", settings: ["Auto", "Cool", "Dry", "Fan", "Heat"].map((value) => ({ value })) },
+  { id: "fan", label: "FAN", kind: "button", box: box("fan"), status: "reviewed", function: "Cycles fan speed: 1, 2, 3, Auto.", settings: ["FAN 1", "FAN 2", "FAN 3", "FAN AUTO"].map((value) => ({ value })) },
+  { id: "temp-up", label: "TEMP +", kind: "button", box: box("temp-up"), status: "reviewed", function: "Raises the set temperature by 1°C per press (max 30°C).", settings: TEMPS_UP.map((value) => ({ value })), stateKey: "temp", linear: true, pair: "temp-down" },
+  { id: "temp-down", label: "TEMP -", kind: "button", box: box("temp-down"), status: "reviewed", function: "Lowers the set temperature by 1°C per press (min 16°C).", settings: [...TEMPS_UP].reverse().map((value) => ({ value })), stateKey: "temp", linear: true, pair: "temp-up" },
+  { id: "swing", label: "SWING", kind: "button", box: box("swing"), status: "reviewed", function: "Turns the louvre swing on or off." },
+  { id: "timer", label: "TIMER", kind: "button", box: box("timer"), status: "reviewed", function: "Sets an off-timer: +1 hour per press, up to 12 hours.", settings: Array.from({ length: 13 }, (_, i) => ({ value: `${i}h` })) },
+  { id: "sleep", label: "SLEEP", kind: "button", box: box("sleep"), status: "reviewed", function: "Sleep mode: slowly raises the temperature overnight." },
+  { id: "turbo", label: "TURBO", kind: "button", box: box("turbo"), status: "reviewed", function: "Maximum cooling for 30 minutes." },
+];
+
+const acRecipes: Recipe[] = [
+  {
+    id: "cooler",
+    keywords: ["cool", "cooler", "colder", "cold", "thanda", "thandi", "ठंडा", "ठंडी", "garmi", "गर्मी", "hot", "frío", "fresco", "kam karna", "kam kar"],
+    title: { en: "Make the room cooler", hi: "कमरा ठंडा करें", hinglish: "Kamra thanda karna", es: "Enfriar la habitación" },
+    steps: [
+      { action: "press", control_id: "power", target: "" },
+      { action: "repeat", control_id: "mode", target: "Cool" },
+      { action: "repeat", control_id: "temp-down", target: "24°C" },
+    ],
+  },
+  {
+    id: "fan-high",
+    keywords: ["fan", "hawa", "हवा", "air", "stronger", "tez", "तेज़", "viento", "ventilador"],
+    title: { en: "More air (fan 3)", hi: "हवा तेज़ करें", hinglish: "Hawa tez karo", es: "Más aire" },
+    steps: [{ action: "repeat", control_id: "fan", target: "FAN 3" }],
+  },
+  {
+    id: "timer2",
+    keywords: ["timer", "switch off", "turn off after", "band", "बंद", "2 hours", "2 ghante", "temporizador", "sleep timer"],
+    title: { en: "Turn off in 2 hours", hi: "2 घंटे बाद बंद", hinglish: "2 ghante baad band", es: "Apagar en 2 horas" },
+    steps: [{ action: "repeat", control_id: "timer", target: "2h" }],
+  },
+];
+
+export const FIXTURE_ID = "pt01";
+
+export function fixtureMachine(): Machine {
+  return {
+    id: FIXTURE_ID,
+    name: "Room 204 AC remote",
+    kind: "ac_remote",
+    property: "Demo Hostel",
+    location: "Room 204",
+    group: "ac-remotes",
+    status: "in_service",
+    type: "AC remote · printable test fixture PT-01",
+    image: { src: "/fixture/pt-01.png", width: fx.width, height: fx.height },
+    controls: structuredClone(acControls),
+    restrictions: [
+      { id: "r16", control: "temp-down", value: "16°C", reason: "Please keep the AC at 18°C or warmer. Very low settings waste energy and don't cool faster." },
+      { id: "r17", control: "temp-down", value: "17°C", reason: "Please keep the AC at 18°C or warmer. Very low settings waste energy and don't cool faster." },
+    ],
+    notes: "Point the remote at the indoor unit above the window.",
+    recipes: structuredClone(acRecipes),
+    marker: { id: fx.marker.id, corners: fx.marker.corners },
+    version: 1,
+    demo: true,
+    createdAt: SEED_TIME,
+    updatedAt: SEED_TIME,
+  };
+}
+
+/** Everything the database is seeded with (and Reset Demo restores). */
+export function seedMachines(): Machine[] {
+  return [demoMachine(DEMO_ID, "Washer 01"), demoMachine("washer03", "Washer 03"), fixtureMachine()];
+}

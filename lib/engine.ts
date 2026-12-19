@@ -50,10 +50,12 @@ export function allSettingValues(m: M): string[] {
   return m.controls.flatMap((c) => (c.settings ?? []).map((s) => s.value));
 }
 
-export function compilePlan(m: M, plan: PlanStep[], lang: Lang): CompileResult {
+const keyOf = (c: Control) => c.stateKey ?? c.id;
+
+export function compilePlan(m: M, plan: PlanStep[], lang: Lang, known: Record<string, string> = {}): CompileResult {
   const byId = new Map(m.controls.map((c) => [c.id, c]));
   const display = m.controls.find((c) => c.kind === "display");
-  const state: Record<string, string | undefined> = {};
+  const state: Record<string, string | undefined> = { ...known };
   /** controlId -> index of step that set it, to detect settings wiped by a later dial turn */
   const setAt: Record<string, number> = {};
   const out: GuideStep[] = [];
@@ -81,33 +83,49 @@ export function compilePlan(m: M, plan: PlanStep[], lang: Lang): CompileResult {
         // Dependents reset to this position's defaults: their state becomes known.
         for (const d of m.controls) {
           if (d.dependsOn?.control !== c.id) continue;
-          if (setAt[d.id] !== undefined) return { ok: false, error: { reason: "lost_setting", controlId: d.id } };
+          if (setAt[keyOf(d)] !== undefined) return { ok: false, error: { reason: "lost_setting", controlId: d.id } };
           const entry = d.dependsOn.map[v];
-          state[d.id] = entry?.default || undefined;
+          state[keyOf(d)] = entry?.default || undefined;
         }
         const point = c.settings?.find((s) => s.value === v)?.point;
         out.push({ ...base, action, target: v, targetPoint: point, text: tpl("turn", lang, { label: c.label, target: v }) });
         break;
       }
       case "repeat": {
-        const opts = optionsFor(c, state);
+        let ctl = c;
+        let opts = optionsFor(ctl, state);
         const v = matchSetting(opts, step.target);
         if (!v) return { ok: false, error: { reason: "bad_setting", controlId: c.id, target: step.target, allowed: opts } };
-        const cur = state[c.id];
+        const key = keyOf(ctl);
+        const cur = state[key];
         const watchBox = display?.box;
+        let n: number | null = null;
         if (cur !== undefined && opts.includes(cur)) {
-          const n = (opts.indexOf(v) - opts.indexOf(cur) + opts.length) % opts.length;
-          if (n === 0) {
-            out.push({ ...base, action: "check", target: v, count: 0, watchBox, text: tpl("alreadySet", lang, { label: c.label, target: v }) });
-          } else {
-            const key = n === 1 ? "repeatOne" : "repeatN";
-            out.push({ ...base, action, target: v, from: cur, count: n, watchBox, text: tpl(key, lang, { label: c.label, target: v, from: cur, n }) });
+          n = ctl.linear ? opts.indexOf(v) - opts.indexOf(cur) : (opts.indexOf(v) - opts.indexOf(cur) + opts.length) % opts.length;
+          if (n < 0) {
+            // Wrong direction for a linear value: use the paired button (TEMP - instead of TEMP +).
+            const p = ctl.pair ? byId.get(ctl.pair) : undefined;
+            const popts = p ? optionsFor(p, state) : [];
+            if (!p || !popts.includes(cur) || !popts.includes(v)) return { ok: false, error: { reason: "bad_setting", controlId: c.id, target: v, allowed: opts } };
+            ctl = p;
+            opts = popts;
+            n = popts.indexOf(v) - popts.indexOf(cur);
           }
-        } else {
-          out.push({ ...base, action, target: v, until: true, watchBox, text: tpl("repeatUntil", lang, { label: c.label, target: v }) });
         }
-        state[c.id] = v;
-        setAt[c.id] = i;
+        const b = { ...base, controlId: ctl.id, label: ctl.label, box: ctl.box, unreviewed: ctl.status !== "reviewed", stateKey: key, stateOptions: optionsFor(c, {}) };
+        if (n === 0) {
+          out.push({ ...b, action: "check", target: v, count: 0, watchBox, text: tpl("alreadySet", lang, { label: ctl.label, target: v }) });
+        } else if (n !== null) {
+          const k = n === 1 ? "repeatOne" : "repeatN";
+          out.push({ ...b, action, target: v, from: cur, count: n, watchBox, text: tpl(k, lang, { label: ctl.label, target: v, from: cur!, n }) });
+        } else {
+          const pairCtl = ctl.linear && ctl.pair ? byId.get(ctl.pair) : undefined;
+          // Direction unknown for a linear value: name both buttons rather than guess.
+          const text = pairCtl ? tpl("repeatUntilPair", lang, { label: ctl.label, pair: pairCtl.label, target: v }) : tpl("repeatUntil", lang, { label: ctl.label, target: v });
+          out.push({ ...b, action, target: v, until: true, watchBox, text });
+        }
+        state[key] = v;
+        setAt[key] = i;
         break;
       }
       case "hold": {
@@ -132,7 +150,8 @@ export function compilePlan(m: M, plan: PlanStep[], lang: Lang): CompileResult {
 
   // Owner restrictions are enforced here, on whatever the plan would set.
   for (const r of m.restrictions) {
-    const final = state[r.control];
+    const rc = byId.get(r.control);
+    const final = state[rc ? keyOf(rc) : r.control];
     if (final !== undefined && norm(final) === norm(r.value)) {
       return { ok: false, error: { reason: "restricted", restriction: r } };
     }

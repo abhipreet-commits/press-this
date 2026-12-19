@@ -4,7 +4,8 @@ import { findOffline, OFFLINE_EXAMPLES } from "@/lib/demo";
 import { guessLang, LANG_NAMES, SPEECH_TAG, stripMarks, ui } from "@/lib/i18n";
 import { fromRecipe, toResponse } from "@/lib/respond";
 import { isUnsafeRequest } from "@/lib/safety";
-import type { GuideStep, Lang, PlanResponse, PublicMachine } from "@/lib/types";
+import Link from "next/link";
+import type { GuideStep, Lang, LiveEvent, PlanResponse, PublicMachine, ServiceStatus } from "@/lib/types";
 import { LANGS } from "@/lib/types";
 import { Brand } from "./Logo";
 import * as I from "./Icons";
@@ -25,7 +26,17 @@ function Rich({ text }: { text: string }) {
   return <>{parts.map((p, i) => (i % 2 ? <strong key={i}>{p}</strong> : <span key={i}>{p}</span>))}</>;
 }
 
-export default function GuestApp({ machine, aiLive }: { machine: PublicMachine; aiLive: boolean }) {
+export default function GuestApp({ machine, aiLive, alternatives: initialAlts = [] }: { machine: PublicMachine; aiLive: boolean; alternatives?: Array<{ id: string; name: string; location?: string }> }) {
+  const [service, setService] = useState<ServiceStatus>(machine.status ?? "in_service");
+  const [alts, setAlts] = useState(initialAlts);
+  useEffect(() => {
+    const es = new EventSource(`/api/stream?machine=${machine.id}`);
+    es.onmessage = (e) => {
+      const ev = JSON.parse(e.data) as LiveEvent;
+      if (ev.type === "status") { setService(ev.status); setAlts(ev.alternatives); }
+    };
+    return () => es.close();
+  }, [machine.id]);
   const [forced, setForced] = useState<Lang | undefined>(undefined);
   const [detected, setDetected] = useState<Lang>("en");
   const [text, setText] = useState("");
@@ -216,7 +227,7 @@ export default function GuestApp({ machine, aiLive }: { machine: PublicMachine; 
 
   const sendReport = async () => {
     try {
-      await fetch("/api/report", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ machineId: machine.id, request: status.kind === "result" ? status.text : "", step: guide ? step + 1 : null, note: reportNote }) });
+      await fetch("/api/tickets", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ machineId: machine.id, text: reportNote.trim() || `Guidance looked wrong at step ${guide ? step + 1 : "?"}`, context: status.kind === "result" ? status.text : undefined }) });
     } catch {
       /* best effort */
     }
@@ -266,19 +277,35 @@ export default function GuestApp({ machine, aiLive }: { machine: PublicMachine; 
           <div ref={panelRef}>
             <PanelView src={machine.image.src} width={machine.image.width} height={machine.image.height} alt={`Control panel of ${machine.name}`} step={highlight} index={cur ? step : undefined} />
           </div>
+          {!machine.quick && service !== "out_of_service" && (
+            <Link className="btn btn-dark btn-block" style={{ marginTop: 10 }} href={`/m/${machine.id}/scan`}><I.Camera /> {ui("scan", lang)}</Link>
+          )}
           {machine.quick && <div className="banner banner-ai" role="note"><I.Alert width={18} height={18} /> Unverified: check the button label before pressing.</div>}
           {machine.demo && <p className="footer-note" style={{ marginTop: 8 }}>Illustrative demo machine. Controls and settings were set up by hand.</p>}
         </div>
 
         <section aria-live="polite">
-          {(netDown || offline) && (
+          {service === "out_of_service" && (
+            <div className="notice notice-warn" role="alert" style={{ marginTop: 14 }}>
+              <h2><I.Alert /> This machine is temporarily unavailable.</h2>
+              {machine.statusNote && <p>Owner&apos;s note: {machine.statusNote}</p>}
+              {alts.length > 0 ? (
+                <>
+                  <p>Try {alts[0].name}{alts[0].location ? ` in the ${alts[0].location.toLowerCase()}` : ""}.</p>
+                  <div className="row">{alts.slice(0, 3).map((a) => <a key={a.id} className="btn btn-primary btn-sm" href={`/m/${a.id}`}>Use {a.name} <I.Arrow /></a>)}</div>
+                </>
+              ) : <p>No other machine in this group is in service right now.</p>}
+            </div>
+          )}
+          {service === "attention" && <div className="banner banner-ai" role="status"><I.Info width={18} height={18} /> The owner is looking into a reported problem with this machine.</div>}
+          {service !== "out_of_service" && (netDown || offline) && (
             <div className="banner banner-offline" role="status">
               <span>{offline ? "Offline demo mode: saved answers, not live AI." : "You're offline. Live AI needs a connection."}</span>
               {machine.demo && !offline && <button className="btn btn-sm" onClick={() => setOffline(true)}>Use offline demo</button>}
             </div>
           )}
 
-          {status.kind === "idle" && (
+          {service !== "out_of_service" && status.kind === "idle" && (
             <>
               <h2 className="ask-title">{ui("ask", lang)}</h2>
               <form className="ask-row" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
@@ -332,7 +359,7 @@ export default function GuestApp({ machine, aiLive }: { machine: PublicMachine; 
             </div>
           )}
 
-          {status.kind === "result" && (
+          {service !== "out_of_service" && status.kind === "result" && (
             <div ref={cardRef} tabIndex={-1} style={{ outline: "none" }}>
               <p className="you-asked" style={{ margin: "16px 0 0" }}><q>{status.text}</q></p>
               <Result

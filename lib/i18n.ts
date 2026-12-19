@@ -62,6 +62,12 @@ const TPL = {
     hinglish: "**{label}** ko tab tak dabaiye jab tak display par **{target}** na dikhe.",
     es: "Pulse **{label}** hasta que la pantalla muestre **{target}**.",
   },
+  repeatUntilPair: {
+    en: "Press **{label}** (or **{pair}** if it's below) until the display shows **{target}**.",
+    hi: "डिस्प्ले पर **{target}** आने तक **{label}** दबाइए (कम हो तो **{pair}**)।",
+    hinglish: "Display par **{target}** aane tak **{label}** dabaiye (kam ho toh **{pair}**).",
+    es: "Pulse **{label}** (o **{pair}** si está por debajo) hasta que la pantalla muestre **{target}**.",
+  },
   alreadySet: {
     en: "Check the display shows **{target}**. It is already the default, so no need to press **{label}**.",
     hi: "देखिए कि डिस्प्ले पर **{target}** दिख रहा है। यह पहले से सेट है, **{label}** दबाने की ज़रूरत नहीं।",
@@ -133,6 +139,11 @@ const UI = {
     hinglish: "Safety ke liye main iske steps nahi de sakta. Please owner ya kisi qualified professional se baat kijiye.",
     es: "Por seguridad, no puedo dar pasos para esto. Contacte con el propietario o con un profesional cualificado.",
   },
+  nowShows: { en: "Display shows now:", hi: "डिस्प्ले पर अभी:", hinglish: "Display par abhi:", es: "La pantalla muestra ahora:" },
+  nowShowsHint: { en: "Tell me what you see and I'll count the presses.", hi: "जो दिख रहा है बताइए, मैं गिनती बता दूँगा।", hinglish: "Jo dikh raha hai bataiye, main presses gin dunga.", es: "Dígame qué ve y contaré las pulsaciones." },
+  scan: { en: "Point camera at it", hi: "कैमरा दिखाइए", hinglish: "Camera dikhaiye", es: "Apunte la cámara" },
+  pickTask: { en: "I can help with these tasks on this machine:", hi: "इस मशीन पर मैं इनमें मदद कर सकता हूँ:", hinglish: "Is machine par main inme help kar sakta hoon:", es: "Puedo ayudar con estas tareas en esta máquina:" },
+  reportPrompt: { en: "Sounds like a problem with the machine. Tell the owner?", hi: "लगता है मशीन में दिक्कत है। मालिक को बताएँ?", hinglish: "Lagta hai machine mein problem hai. Owner ko batayein?", es: "Parece un problema con la máquina. ¿Avisar al propietario?" },
   tryAgain: { en: "Try again", hi: "फिर कोशिश करें", hinglish: "Phir try kijiye", es: "Reintentar" },
 } satisfies Record<string, T>;
 

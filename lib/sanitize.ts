@@ -14,11 +14,14 @@ const ControlZ = z.object({
   settings: z.array(z.object({ value: z.string().trim().min(1).max(30), point: z.object({ x: unit, y: unit }).optional() })).max(30).optional(),
   holdSeconds: z.number().int().min(1).max(30).optional(),
   role: z.enum(["power", "start"]).optional(),
+  stateKey: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
+  linear: z.boolean().optional(),
+  pair: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
   status: z.enum(["ai", "reviewed"]),
 });
 const RestrictionZ = z.object({ id: z.string().max(40), control: z.string().max(32), value: z.string().max(30), reason: z.string().trim().min(1).max(300) });
 const StepZ = z.object({ action: z.enum(["press", "hold", "turn", "repeat", "check"]), control_id: z.string().max(32), target: z.string().max(30) });
-const RecipeZ = z.object({ id: z.string().max(40), title: z.object({ en: z.string().trim().min(1).max(80) }).catchall(z.string().max(80)), steps: z.array(StepZ).min(1).max(20) });
+const RecipeZ = z.object({ id: z.string().max(40), keywords: z.array(z.string().max(40)).max(30).optional(), title: z.object({ en: z.string().trim().min(1).max(80) }).catchall(z.string().max(80)), steps: z.array(StepZ).min(1).max(20) });
 
 export const ConfigZ = z.object({
   name: z.string().trim().min(1).max(60),
@@ -27,6 +30,11 @@ export const ConfigZ = z.object({
   restrictions: z.array(RestrictionZ).max(20).default([]),
   notes: z.string().max(2000).default(""),
   recipes: z.array(RecipeZ).max(20).default([]),
+  kind: z.enum(["washer", "ac_remote", "other"]).optional(),
+  property: z.string().trim().max(60).optional(),
+  location: z.string().trim().max(80).optional(),
+  group: z.string().trim().max(40).optional(),
+  marker: z.object({ id: z.number().int().min(0).max(49), corners: z.array(unit).length(8) }).nullable().optional(),
 });
 export type Config = z.infer<typeof ConfigZ>;
 
@@ -44,7 +52,11 @@ export function applyConfig(base: Machine, cfg: Config): Machine {
       return { ...c, box, ...(old?.dependsOn && sameSettings ? { dependsOn: old.dependsOn } : {}) };
     });
   const restrictions = cfg.restrictions.filter((r) => controls.some((c) => c.id === r.control));
-  const next: Machine = { ...base, name: cfg.name, type: cfg.type, controls, restrictions, notes: cfg.notes, recipes: [] };
+  const next: Machine = {
+    ...base, name: cfg.name, type: cfg.type, controls, restrictions, notes: cfg.notes, recipes: [],
+    kind: cfg.kind ?? base.kind, property: cfg.property ?? base.property, location: cfg.location ?? base.location, group: cfg.group ?? base.group,
+    marker: cfg.marker === null ? undefined : (cfg.marker ?? base.marker),
+  };
   // Keep only verified tasks that still compile against the edited machine.
   next.recipes = cfg.recipes.filter((r) => compilePlan(next, r.steps, "en").ok).map((r) => ({ ...r, title: { ...r.title, en: r.title.en } }));
   next.version = base.version + 1;

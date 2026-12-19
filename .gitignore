@@ -4,3 +4,5 @@ data/
 .env.local
 *.tsbuildinfo
 next-env.d.ts
+public/cv/opencv.js
+public/ocr/

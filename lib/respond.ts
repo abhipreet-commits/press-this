@@ -33,9 +33,9 @@ export function toResponse(m: M, it: Interpretation, source: GuideSource, reques
   }
 }
 
-export function fromPlan(m: M, steps: PlanStep[], language: Lang, source: GuideSource, request: string, summary: string): PlanResponse {
-  const r = compilePlan(m, steps, language);
-  if (r.ok) return { kind: "guide", guide: { source, language, summary, steps: r.steps, request } };
+export function fromPlan(m: M, steps: PlanStep[], language: Lang, source: GuideSource, request: string, summary: string, known?: Record<string, string>): PlanResponse {
+  const r = compilePlan(m, steps, language, known);
+  if (r.ok) return { kind: "guide", guide: { plan: steps, known, source, language, summary, steps: r.steps, request } };
   if (r.error.reason === "restricted") {
     const res = r.error.restriction;
     return { kind: "restricted", message: ui("restrictedMsg", language, { value: res.value }), reason: res.reason, language, source };

@@ -29,6 +29,7 @@ export async function POST(req: Request) {
     notes: "",
     recipes: [],
     version: 0,
+    status: "in_service",
     quick: quick || undefined,
     editTokenHash: token ? hashToken(token) : undefined,
     createdAt: now,

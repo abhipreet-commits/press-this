@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import GuestApp from "@/components/GuestApp";
 import { aiEnabled } from "@/lib/ai";
 import { toPublic } from "@/lib/server-utils";
-import { getMachine } from "@/lib/store";
+import { alternativesFor, getMachine } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +15,5 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function MachinePage({ params }: { params: Promise<{ id: string }> }) {
   const m = await getMachine((await params).id);
   if (!m) notFound();
-  return <GuestApp machine={toPublic(m)} aiLive={aiEnabled()} />;
+  return <GuestApp machine={toPublic(m)} aiLive={aiEnabled()} alternatives={await alternativesFor(m)} />;
 }
